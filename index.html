@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Marcador</title>
+<link rel="manifest" href="/manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Rajdhani:wght@400;600&display=swap" rel="stylesheet">
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -383,6 +384,7 @@
   <div class="timer-bar" id="timer-bar">00:00</div>
   <div class="scoreboard" id="scoreboard"></div>
   <div class="controls">
+    <button type="button" class="ctrl-btn" onclick="undo()">↩ Deshacer</button>
     <button type="button" class="ctrl-btn" onclick="toggleHistory()">📋 Historial</button>
     <button type="button" class="ctrl-btn" onclick="shareResult()">📤 Compartir</button>
     <button type="button" class="ctrl-btn danger" onclick="resetScores()">↺ Reiniciar</button>
@@ -600,8 +602,10 @@
 
   // ── CHANGE ──
   function change(player, delta) {
+    snapshot();
     const i = player-1;
     scores[i] = Math.max(0, scores[i]+delta);
+    if (delta > 0) checkWinner();
     const el = document.getElementById('score'+player);
     el.value = scores[i];
     el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
@@ -609,7 +613,7 @@
     if (delta > 0) { playPop(); vibrate(30); }
     else { vibrate(10); }
 
-    const name = document.getElementById('name'+player).value || `Jugador ${player}`;
+    const name = escapeHtml(document.getElementById('name'+player).value || `Jugador ${player}`);
     const sign = delta>0 ? '+' : '';
     gameHistory.push(`<span style="color:${COLORS[i]}">${name}</span> ${sign}${delta} → ${scores[i]}`);
     updateHistory(); updateLeading(); updateTension(); saveState();
@@ -644,27 +648,27 @@
   }
 
   // ── WINNER ──
-  function checkWinner(lastPlayer) {
+  function checkWinner() {
     if (!goalScore) return;
+    const winners = [];
     for (let i=0; i<numPlayers; i++) {
-      if (scores[i] >= goalScore) {
-        setTimeout(()=>showWinner(i+1), 300);
-        return;
-      }
+      if (scores[i] >= goalScore) winners.push(i+1);
     }
+    if (winners.length) setTimeout(()=>showWinner(winners), 300);
   }
 
-  function showWinner(player) {
+  function showWinner(players) {
     stopTimer();
-    const name = document.getElementById('name'+player).value || `Jugador ${player}`;
-    const color = COLORS[player-1];
-    document.getElementById('winner-name').textContent = name;
-    document.getElementById('winner-name').style.color = color;
-    document.getElementById('winner-pts').textContent = `${scores[player-1]} pts · ${formatTime(timerSeconds)}`;
-    buildPodium(player);
+    const isTie = players.length > 1;
+    const names = players.map(p => escapeHtml(document.getElementById('name'+p)?.value || `Jugador ${p}`));
+    document.getElementById('winner-label').textContent = isTie ? '¡Empate!' : '¡Ganador!';
+    document.getElementById('winner-name').textContent = names.join(isTie ? ' y ' : ' ');
+    document.getElementById('winner-name').style.color = COLORS[players[0]-1];
+    document.getElementById('winner-pts').textContent = `${scores[players[0]-1]} pts · ${formatTime(timerSeconds)}`;
+    buildPodium(players[0]);
     document.getElementById('winner-screen').classList.add('active');
     playWin(); vibrate([80,40,80,40,120]);
-    launchConfetti(color);
+    launchConfetti(COLORS[players[0]-1]);
   }
 
   function buildPodium(winnerPlayer) {
@@ -688,7 +692,7 @@
     visual.forEach((p,vi) => {
       const slot = document.createElement('div');
       slot.className = 'podium-slot';
-      const pname = document.getElementById('name'+p)?.value || `Jugador ${p}`;
+      const pname = escapeHtml(document.getElementById('name'+p)?.value || `Jugador ${p}`);
       slot.innerHTML = `
         <div class="podium-medal">${visualMedals[vi]}</div>
         <div class="podium-pname" style="color:${COLORS[p-1]}">${pname}</div>
@@ -773,7 +777,10 @@
 
   // ── RESET ──
   function resetScores() {
+    snapshot();
     scores=Array(numPlayers).fill(0); gameHistory=[];
+    localStorage.removeItem('marcador_state');
+    sessionStorage.removeItem('marcador_state');
     timerSeconds=0; document.getElementById('timer-bar').textContent='00:00';
     startTimer();
     for(let i=1;i<=numPlayers;i++){
@@ -789,17 +796,17 @@
     try {
       const names=[];
       for(let i=1;i<=numPlayers;i++) names.push(document.getElementById('name'+i)?.value||`Jugador ${i}`);
-      sessionStorage.setItem('marcador_state', JSON.stringify({
-        numPlayers, scores, gameHistory, goalScore, names,
+      const st={ numPlayers, scores, gameHistory, goalScore, names,
         gameName: document.getElementById('game-name-display').textContent,
-        timerSeconds
-      }));
+        timerSeconds };
+      sessionStorage.setItem('marcador_state', JSON.stringify(st));
+      localStorage.setItem('marcador_state', JSON.stringify(st));
     } catch(e){}
   }
 
   function restoreState() {
     try {
-      const raw=sessionStorage.getItem('marcador_state');
+      const raw=localStorage.getItem('marcador_state') || sessionStorage.getItem('marcador_state');
       if (!raw) return;
       const st=JSON.parse(raw);
       if (typeof st.numPlayers !== 'number' || st.numPlayers < 2 || st.numPlayers > 8) return;
@@ -823,6 +830,58 @@
     } catch(e){}
   }
 
+  // ── UTILS ──
+  function escapeHtml(text) {
+    const d = document.createElement('div');
+    d.textContent = text;
+    return d.innerHTML;
+  }
+
+  // ── UNDO ──
+  let lastState = null;
+  function snapshot() {
+    lastState = {
+      scores: scores.slice(),
+      gameHistory: gameHistory.slice(),
+      goalScore,
+      timerSeconds,
+      numPlayers
+    };
+  }
+  function undo() {
+    if (!lastState) { showToast('No hay nada que deshacer'); return; }
+    scores = lastState.scores.slice();
+    gameHistory = lastState.gameHistory.slice();
+    goalScore = lastState.goalScore;
+    timerSeconds = lastState.timerSeconds;
+    document.getElementById('timer-bar').textContent = formatTime(timerSeconds);
+    for (let i = 1; i <= numPlayers; i++) {
+      document.getElementById('score' + i).value = scores[i - 1];
+      document.getElementById('panel' + i).classList.remove('leading', 'tension');
+    }
+    updateHistory(); updateLeading(); updateTension(); saveState();
+    showToast('Deshecho');
+  }
+
+  // ── TECLADO ──
+  window.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    const key = e.key;
+    if (key >= '1' && key <= '8') {
+      const n = parseInt(key);
+      if (n <= numPlayers) {
+        const el = document.getElementById('panel'+n);
+        if (el) el.scrollIntoView({behavior:'smooth', block:'nearest'});
+      }
+    }
+    if (key === '+' || key === '=') {
+      if (document.getElementById('score1')) change(1, 1);
+    }
+    if (key === '-') {
+      if (document.getElementById('score1')) change(1, -1);
+    }
+  });
+
   // ── TOAST ──
   function showToast(msg) {
     const t=document.getElementById('toast');
@@ -831,6 +890,15 @@
   }
 
   restoreState();
+
+  // ── SERVICE WORKER ──
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').then(reg => {
+      console.log('SW registrado', reg.scope);
+    }).catch(err => {
+      console.log('SW falló', err);
+    });
+  }
 </script>
 </body>
 </html>
