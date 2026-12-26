@@ -326,7 +326,7 @@
 </head>
 <body>
 
-<button class="theme-toggle" onclick="toggleTheme()" title="Tema">🌙</button>
+<button type="button" class="theme-toggle" onclick="toggleTheme()" title="Tema">🌙</button>
 <canvas id="confetti"></canvas>
 
 <!-- SETUP -->
@@ -344,12 +344,12 @@
   <div class="section-wrap">
     <div class="section-label">Meta de puntos (opcional)</div>
     <div class="goal-options">
-      <button class="goal-btn active" data-goal="0" onclick="selectGoal(this)">Sin límite</button>
-      <button class="goal-btn" data-goal="10" onclick="selectGoal(this)">10</button>
-      <button class="goal-btn" data-goal="21" onclick="selectGoal(this)">21</button>
-      <button class="goal-btn" data-goal="50" onclick="selectGoal(this)">50</button>
-      <button class="goal-btn" data-goal="100" onclick="selectGoal(this)">100</button>
-      <button class="goal-btn" data-goal="custom" onclick="selectGoal(this)">✏️ Otro</button>
+      <button type="button" class="goal-btn active" data-goal="0" onclick="selectGoal(this)">Sin límite</button>
+      <button type="button" class="goal-btn" data-goal="10" onclick="selectGoal(this)">10</button>
+      <button type="button" class="goal-btn" data-goal="21" onclick="selectGoal(this)">21</button>
+      <button type="button" class="goal-btn" data-goal="50" onclick="selectGoal(this)">50</button>
+      <button type="button" class="goal-btn" data-goal="100" onclick="selectGoal(this)">100</button>
+      <button type="button" class="goal-btn" data-goal="custom" onclick="selectGoal(this)">✏️ Otro</button>
     </div>
     <input class="game-name-input" id="custom-goal-input" type="number" placeholder="Escribe la meta..." min="1" max="9999"
       style="display:none; margin-top:8px;" oninput="goalScore = Math.max(1, parseInt(this.value)||0)">
@@ -368,7 +368,7 @@
     </div>
   </div>
 
-  <button class="start-btn" id="start-btn" onclick="startGame()">Empezar</button>
+  <button type="button" class="start-btn" id="start-btn" onclick="startGame()">Empezar</button>
 </div>
 
 <!-- GAME -->
@@ -383,9 +383,9 @@
   <div class="timer-bar" id="timer-bar">00:00</div>
   <div class="scoreboard" id="scoreboard"></div>
   <div class="controls">
-    <button class="ctrl-btn" onclick="toggleHistory()">📋 Historial</button>
-    <button class="ctrl-btn" onclick="shareResult()">📤 Compartir</button>
-    <button class="ctrl-btn danger" onclick="resetScores()">↺ Reiniciar</button>
+    <button type="button" class="ctrl-btn" onclick="toggleHistory()">📋 Historial</button>
+    <button type="button" class="ctrl-btn" onclick="shareResult()">📤 Compartir</button>
+    <button type="button" class="ctrl-btn danger" onclick="resetScores()">↺ Reiniciar</button>
   </div>
   <div class="history" id="historyPanel">
     <div class="history-inner" id="historyList"></div>
@@ -400,9 +400,9 @@
   <div class="winner-pts" id="winner-pts"></div>
   <div class="podium" id="podium"></div>
   <div class="winner-btns">
-    <button class="winner-btn primary" onclick="resetAfterWin()">Nueva partida</button>
-    <button class="winner-btn secondary" onclick="shareResult(); closeWinner()">📤 Compartir</button>
-    <button class="winner-btn secondary" onclick="closeWinner()">Seguir jugando</button>
+    <button type="button" class="winner-btn primary" onclick="resetAfterWin()">Nueva partida</button>
+    <button type="button" class="winner-btn secondary" onclick="shareResult(); closeWinner()">📤 Compartir</button>
+    <button type="button" class="winner-btn secondary" onclick="closeWinner()">Seguir jugando</button>
   </div>
 </div>
 
@@ -554,12 +554,12 @@
       panel.className='player'; panel.id=`panel${n}`;
       panel.style.setProperty('--pc', color);
       panel.innerHTML = `
-        <input class="player-name" id="name${n}" value="Jugador ${n}" maxlength="14" spellcheck="false">
-        <input type="number" class="score" id="score${n}" value="0" min="0">
+        <input class="player-name" id="name${n}" value="Jugador ${n}" maxlength="14" spellcheck="false" aria-label="Nombre Jugador ${n}">
+        <input type="number" class="score" id="score${n}" value="0" min="0" aria-label="Puntuación Jugador ${n}">
         <div class="btn-row">
-          <button class="btn btn-add big" onclick="change(${n},2)">+2</button>
-          <button class="btn btn-add" onclick="change(${n},1)">+1</button>
-          <button class="btn btn-sub" onclick="change(${n},-1)">−1</button>
+          <button type="button" class="btn btn-add big" onclick="change(${n},2)">+2</button>
+          <button type="button" class="btn btn-add" onclick="change(${n},1)">+1</button>
+          <button type="button" class="btn btn-sub" onclick="change(${n},-1)">−1</button>
         </div>`;
       board.appendChild(panel);
 
@@ -720,10 +720,13 @@
     });
     text += `\n⏱ ${formatTime(timerSeconds)}\nhttps://marcador-tan.vercel.app`;
 
+    const clipboard = navigator.clipboard;
     if (navigator.share) {
       navigator.share({ title: 'Marcador', text }).catch(()=>{});
+    } else if (clipboard) {
+      clipboard.writeText(text).then(()=>showToast('Resultado copiado ✓')).catch(()=>showToast('No se pudo copiar'));
     } else {
-      navigator.clipboard.writeText(text).then(()=>showToast('Resultado copiado ✓')).catch(()=>showToast('No se pudo copiar'));
+      showToast('No se pudo copiar');
     }
   }
 
@@ -756,7 +759,8 @@
   }
   function stopConfetti() {
     confettiRunning=false; cancelAnimationFrame(confettiFrame);
-    document.getElementById('confetti').getContext('2d').clearRect(0,0,9999,9999);
+    const c=document.getElementById('confetti');
+    c.getContext('2d').clearRect(0,0,c.width,c.height);
   }
 
   // ── HISTORY ──
@@ -798,6 +802,9 @@
       const raw=sessionStorage.getItem('marcador_state');
       if (!raw) return;
       const st=JSON.parse(raw);
+      if (typeof st.numPlayers !== 'number' || st.numPlayers < 2 || st.numPlayers > 8) return;
+      if (!Array.isArray(st.scores) || st.scores.length !== st.numPlayers) return;
+      if (typeof st.goalScore !== 'number' || typeof st.timerSeconds !== 'number') return;
       numPlayers=st.numPlayers; scores=st.scores;
       gameHistory=st.gameHistory||[]; goalScore=st.goalScore||0;
       timerSeconds=st.timerSeconds||0;
